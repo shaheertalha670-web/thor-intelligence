@@ -1,0 +1,2 @@
+# thor-intelligence
+ai assistance
