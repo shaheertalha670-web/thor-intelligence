@@ -1,0 +1,12 @@
+{
+  "name": "friday-ai-assistant",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Friday, a personal assistant powered by OpenAI",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.17"
+  }
+}
