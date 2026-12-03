@@ -5,6 +5,7 @@ const { readFile } = require("node:fs/promises");
 const path = require("node:path");
 
 const OPENAI_API_BASE = "https://api.openai.com/v1";
+const KILO_API_BASE = "https://ai-gateway.kilo.ai/api/v1";
 const APP_SERVICE_HOSTNAME = process.env.WEBSITE_HOSTNAME;
 const HOST = APP_SERVICE_HOSTNAME ? "0.0.0.0" : "127.0.0.1";
 const PORT = Number(process.env.PORT) || 3000;
@@ -37,16 +38,31 @@ async function loadEnvironmentFile() {
   }
 }
 
-function getOpenAIConfiguration() {
-  const apiKey = process.env.OPENAI_API_KEY?.trim();
-  const model = process.env.OPENAI_MODEL?.trim() || "gpt-6-luna";
-  if (!apiKey) {
-    return { error: "OpenAI isn't configured. Set OPENAI_API_KEY in .env, then restart Friday." };
+function getCloudAIConfiguration() {
+  const provider = process.env.AI_PROVIDER?.trim().toLowerCase() || "kilo";
+  if (provider === "kilo") {
+    return {
+      provider,
+      model: process.env.AI_MODEL?.trim() || "kilo-auto/free",
+      apiBase: KILO_API_BASE
+    };
   }
-  if (apiKey.toLowerCase().includes("replace-with")) {
-    return { error: "Replace the example OPENAI_API_KEY in .env with your private API key." };
+  if (provider === "openai") {
+    const apiKey = process.env.OPENAI_API_KEY?.trim();
+    if (!apiKey) {
+      return { error: "OpenAI isn't configured. Set OPENAI_API_KEY in .env, then restart Friday." };
+    }
+    if (apiKey.toLowerCase().includes("replace-with")) {
+      return { error: "Replace the example OPENAI_API_KEY in .env with your private API key." };
+    }
+    return {
+      provider,
+      apiKey,
+      model: process.env.AI_MODEL?.trim() || "gpt-6-luna",
+      apiBase: OPENAI_API_BASE
+    };
   }
-  return { apiKey, model };
+  return { error: "AI_PROVIDER must be set to either kilo or openai in .env." };
 }
 
 function sendJson(response, status, value) {
@@ -95,22 +111,22 @@ async function readJsonBody(request) {
   }
 }
 
-async function requestOpenAI(url, options, configuration) {
+async function requestCloudAI(url, options, configuration) {
   let response;
+  const providerName = configuration.provider === "kilo" ? "Kilo AI Gateway" : "OpenAI";
+  const headers = { ...options.headers };
+  if (configuration.apiKey) headers.Authorization = `Bearer ${configuration.apiKey}`;
   try {
     response = await fetch(url, {
       ...options,
-      headers: {
-        ...options.headers,
-        Authorization: `Bearer ${configuration.apiKey}`
-      },
+      headers,
       signal: AbortSignal.timeout(120_000)
     });
   } catch (error) {
     if (error.name === "TimeoutError") {
-      throw new Error("OpenAI took too long to respond. Try again.");
+      throw new Error(`${providerName} took too long to respond. Try again.`);
     }
-    throw new Error(`OpenAI request failed: ${error.message}`);
+    throw new Error(`${providerName} request failed: ${error.message}`);
   }
 
   const text = await response.text();
@@ -118,18 +134,25 @@ async function requestOpenAI(url, options, configuration) {
   try {
     result = JSON.parse(text);
   } catch {
-    throw new Error("OpenAI returned an invalid response.");
+    throw new Error(`${providerName} returned an invalid response.`);
   }
   if (!response.ok) {
     const detail = typeof result?.error === "string" ? result.error : result?.error?.message || `HTTP ${response.status}`;
-    throw new Error(`OpenAI: ${detail}`);
+    throw new Error(`${providerName}: ${detail}`);
   }
   return result;
 }
 
-async function verifyOpenAIModel(configuration) {
-  await requestOpenAI(
-    `${OPENAI_API_BASE}/models/${encodeURIComponent(configuration.model)}`,
+async function verifyCloudAIModel(configuration) {
+  if (configuration.provider === "kilo") {
+    const result = await requestCloudAI(`${configuration.apiBase}/models`, { method: "GET" }, configuration);
+    if (!Array.isArray(result?.data) || !result.data.some((model) => model.id === configuration.model)) {
+      throw new Error(`Kilo's model catalog doesn't list ${configuration.model}. Check the model name or choose another model.`);
+    }
+    return;
+  }
+  await requestCloudAI(
+    `${configuration.apiBase}/models/${encodeURIComponent(configuration.model)}`,
     { method: "GET" },
     configuration
   );
@@ -140,10 +163,10 @@ function validateChatRequest(body, configuration) {
     throw Object.assign(new Error("Request body must be a JSON object."), { statusCode: 400 });
   }
   if (typeof body.model !== "string" || !body.model.trim()) {
-    throw Object.assign(new Error("Choose the configured OpenAI model first."), { statusCode: 400 });
+    throw Object.assign(new Error("Choose the configured cloud model first."), { statusCode: 400 });
   }
   if (body.model !== configuration.model) {
-    throw Object.assign(new Error("The selected model doesn't match the configured OpenAI model. Refresh Friday."), { statusCode: 400 });
+    throw Object.assign(new Error("The selected model doesn't match the configured cloud model. Refresh Friday."), { statusCode: 400 });
   }
   if (!Array.isArray(body.messages) || body.messages.length === 0 || body.messages.length > 40) {
     throw Object.assign(new Error("Chat history must contain between 1 and 40 messages."), { statusCode: 400 });
@@ -166,7 +189,7 @@ function validateChatRequest(body, configuration) {
   }
   return {
     model: configuration.model,
-    messages: [{ role: "developer", content: SYSTEM_PROMPT }, ...messages],
+    messages: [{ role: configuration.provider === "openai" ? "developer" : "system", content: SYSTEM_PROMPT }, ...messages],
     stream: false
   };
 }
@@ -201,32 +224,32 @@ async function handleRequest(request, response) {
   }
 
   if (request.method === "GET" && url.pathname === "/api/models") {
-    const configuration = getOpenAIConfiguration();
+    const configuration = getCloudAIConfiguration();
     if (configuration.error) {
       sendJson(response, 503, { error: configuration.error });
       return;
     }
-    await verifyOpenAIModel(configuration);
-    sendJson(response, 200, { models: [{ name: configuration.model }] });
+    await verifyCloudAIModel(configuration);
+    sendJson(response, 200, { provider: configuration.provider, models: [{ name: configuration.model }] });
     return;
   }
 
   if (request.method === "POST" && url.pathname === "/api/chat") {
-    const configuration = getOpenAIConfiguration();
+    const configuration = getCloudAIConfiguration();
     if (configuration.error) {
       sendJson(response, 503, { error: configuration.error });
       return;
     }
     const body = await readJsonBody(request);
     const payload = validateChatRequest(body, configuration);
-    const result = await requestOpenAI(
-      `${OPENAI_API_BASE}/chat/completions`,
+    const result = await requestCloudAI(
+      `${configuration.apiBase}/chat/completions`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) },
       configuration
     );
     const message = result?.choices?.[0]?.message?.content;
     if (typeof message !== "string" || !message.trim()) {
-      throw new Error("OpenAI returned an empty response. Try again.");
+      throw new Error("The cloud AI provider returned an empty response. Try again.");
     }
     sendJson(response, 200, { message });
     return;
