@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#090d18">
+    <meta name="description" content="Friday is your personal AI assistant.">
+    <title>Friday — Personal AI</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #080d17;
+        color: #eef2ff;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --muted: #8892aa;
+        --line: rgba(136, 200, 226, .16);
+        --panel: rgba(13, 26, 40, .82);
+        --blue: #88d9f3;
+        --violet: #8cafff;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; min-height: 100vh; }
+      button, textarea { font: inherit; }
+      button { color: inherit; }
+      .app { display: grid; grid-template-columns: 252px 1fr; min-height: 100vh; }
+      .sidebar {
+        display: flex;
+        flex-direction: column;
+        padding: 25px 17px 18px;
+        border-right: 1px solid var(--line);
+        background: rgba(11, 15, 27, .88);
+      }
+      .brand { display: flex; align-items: center; gap: 12px; padding: 0 7px; }
+      .brand-mark {
+        display: grid;
+        width: 38px;
+        height: 38px;
+        place-items: center;
+        border: 1px solid rgba(136, 217, 243, .4);
+        border-radius: 12px;
+        background: linear-gradient(145deg, rgba(62, 177, 210, .2), rgba(92, 123, 255, .12));
+        color: #a9eaff;
+        box-shadow: 0 0 24px rgba(86, 190, 224, .14);
+      }
+      .brand-name { font-size: 15px; font-weight: 720; letter-spacing: .16em; }
+      .brand-caption { margin-top: 3px; color: var(--muted); font-size: 10px; letter-spacing: .11em; }
+      .new-chat {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 9px;
+        width: 100%;
+        margin: 31px 0 25px;
+        padding: 11px;
+        border: 1px solid rgba(136, 217, 243, .3);
+        border-radius: 10px;
+        background: rgba(40, 142, 175, .1);
+        cursor: pointer;
+        font-size: 13px;
+        transition: background .2s, border-color .2s;
+      }
+      .new-chat:hover { background: rgba(40, 142, 175, .2); border-color: rgba(136, 217, 243, .58); }
+      .section-label { padding: 0 9px; color: #68728b; font-size: 10px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+      .history-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 12px;
+        padding: 10px 9px;
+        border-radius: 8px;
+        color: #aeb8cd;
+        font-size: 12px;
+      }
+      .history-item.current { background: rgba(132, 155, 206, .08); color: #e2e8f7; }
+      .history-item svg { flex: 0 0 auto; color: #7e8ba6; }
+      .sidebar-bottom { margin-top: auto; }
+      .status-card { display: flex; align-items: center; gap: 10px; padding: 12px 10px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.025); }
+      .status-light { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #70deb0; box-shadow: 0 0 10px #70deb0; }
+      .status-card.offline .status-light { background: #f0a16c; box-shadow: 0 0 10px rgba(240, 161, 108, .7); }
+      .status-copy { color: #cbd4e8; font-size: 11px; }
+      .status-copy small { display: block; margin-top: 3px; color: #76819a; font-size: 10px; }
+
+      main { position: relative; display: flex; min-width: 0; min-height: 100vh; flex-direction: column; overflow: hidden; }
+      main::before {
+        position: absolute;
+        z-index: -1;
+        top: -400px;
+        left: 50%;
+        width: 850px;
+        height: 850px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(72, 103, 199, .16), rgba(72, 103, 199, 0) 68%);
+        content: "";
+        transform: translateX(-50%);
+        pointer-events: none;
+      }
+      .topbar { display: flex; height: 72px; align-items: center; justify-content: space-between; padding: 0 37px; border-bottom: 1px solid var(--line); background: rgba(8, 14, 24, .42); }
+      .workspace-label { color: #9aa6bf; font-size: 12px; }
+      .topbar-right { display: flex; align-items: center; gap: 17px; color: #8d98b0; font-size: 11px; }
+      .model-pill { display: flex; align-items: center; gap: 8px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 20px; background: rgba(255,255,255,.025); }
+      .model-pill span { color: #f0a16c; }
+      .model-pill.connected span { color: #78e2bd; }
+      .model-pill.disconnected span { color: #f0a16c; }
+      .model-pill select { max-width: 190px; border: 0; outline: 0; background: transparent; color: #c5d5e6; font-size: 11px; }
+      .model-pill select:disabled { color: #8892aa; }
+      .mobile-brand { display: none; }
+      .conversation { display: flex; width: min(900px, 100%); flex: 1; flex-direction: column; margin: 0 auto; padding: 35px 36px 24px; }
+      .welcome { margin: auto 0 24px; text-align: center; }
+      .hero-stage { position: relative; display: grid; min-height: 232px; place-items: center; margin: 0 auto 18px; }
+      .orb-wrap { position: relative; display: grid; width: 204px; height: 204px; place-items: center; }
+      .orb-wrap::before, .orb-wrap::after { position: absolute; border: 1px solid rgba(125, 219, 241, .24); border-radius: 50%; content: ""; }
+      .orb-wrap::before { inset: 5px; transform: rotate(-24deg) scaleY(.48); animation: orbit 12s linear infinite; }
+      .orb-wrap::after { inset: 22px -18px; border-color: rgba(126, 158, 255, .22); transform: rotate(27deg) scaleY(.54); animation: orbit 18s linear infinite reverse; }
+      .orb-globe {
+        position: relative;
+        z-index: 1;
+        width: 126px;
+        height: 126px;
+        overflow: hidden;
+        border: 1px solid rgba(180, 246, 255, .72);
+        border-radius: 50%;
+        background: radial-gradient(circle at 32% 26%, #d5faff 0, #65cbe4 11%, #1b7ca7 37%, #123b70 70%, #08172d 100%);
+        box-shadow: 0 0 24px rgba(74, 204, 239, .36), 0 0 70px rgba(60, 129, 255, .22), inset -16px -10px 24px rgba(1, 10, 28, .68);
+        animation: globe-hover 5s ease-in-out infinite;
+      }
+      .orb-globe::before { position: absolute; z-index: 1; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 38%, rgba(166, 242, 255, .18) 49%, transparent 61%), radial-gradient(ellipse at 68% 50%, transparent 40%, rgba(0, 9, 29, .45) 100%); content: ""; pointer-events: none; }
+      .orb-globe svg { width: 100%; height: 100%; }
+      .globe-grid { transform-box: fill-box; transform-origin: center; }
+      .orbit-node { position: absolute; z-index: 2; width: 5px; height: 5px; border-radius: 50%; background: #b5f7ff; box-shadow: 0 0 11px #72e8ff; }
+      .orbit-node.one { top: 26px; right: 38px; }
+      .orbit-node.two { bottom: 32px; left: 28px; width: 4px; height: 4px; }
+      .hud-card { position: absolute; z-index: 2; min-width: 116px; padding: 10px 12px; border: 1px solid rgba(113, 197, 221, .2); border-radius: 7px; background: linear-gradient(135deg, rgba(13, 37, 54, .76), rgba(14, 24, 46, .52)); box-shadow: 0 8px 28px rgba(0, 0, 0, .14); color: #9aacc2; font-size: 8px; letter-spacing: .13em; text-align: left; }
+      .hud-card strong { display: block; margin-top: 6px; color: #d3f6ff; font-size: 10px; font-weight: 600; letter-spacing: .08em; }
+      .hud-card.left { top: 44px; left: 4%; }
+      .hud-card.right { right: 4%; bottom: 35px; }
+      .hud-spark { display: inline-block; width: 5px; height: 5px; margin-right: 5px; border-radius: 50%; background: #75e4c1; box-shadow: 0 0 8px #75e4c1; vertical-align: 1px; }
+      .eyebrow { color: #8adcf0; font-size: 9px; font-weight: 700; letter-spacing: .25em; text-transform: uppercase; }
+      h1 { margin: 10px 0 9px; font-size: clamp(29px, 4vw, 40px); font-weight: 570; letter-spacing: -.045em; }
+      h1 span { color: #9cddf4; }
+      .welcome p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.7; }
+      .suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 28px; }
+      .suggestion {
+        display: flex;
+        align-items: center;
+        gap: 11px;
+        min-height: 56px;
+        padding: 11px 13px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgba(18, 25, 43, .58);
+        color: #b7c1d7;
+        cursor: pointer;
+        font-size: 11px;
+        text-align: left;
+        transition: border-color .2s, transform .2s, background .2s;
+      }
+      .suggestion:hover { transform: translateY(-2px); border-color: rgba(120, 211, 235, .38); background: rgba(22, 53, 70, .62); }
+      .suggestion svg { flex: 0 0 auto; color: #8adcf0; }
+      .messages { display: flex; flex-direction: column; gap: 22px; margin-bottom: 24px; }
+      .message { display: flex; gap: 12px; align-items: flex-start; }
+      .message.user { justify-content: flex-end; }
+      .message-content { max-width: 83%; padding: 13px 15px; border: 1px solid var(--line); border-radius: 4px 13px 13px; background: var(--panel); color: #dce3f2; font-size: 13px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+      .message-content.thinking { color: #a9c1d5; }
+      .message-content.error { border-color: rgba(240, 161, 108, .32); color: #ffd1ae; }
+      .message.user .message-content { border-color: rgba(126, 158, 234, .19); border-radius: 13px 4px 13px 13px; background: rgba(80, 107, 171, .2); }
+      .message-icon { display: grid; width: 32px; height: 32px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(131, 210, 232, .24); border-radius: 50%; background: rgba(41, 118, 148, .16); color: #a9edff; }
+      .message-icon svg { width: 23px; height: 23px; overflow: visible; }
+      .message-icon .globe-surface { transform-box: fill-box; transform-origin: center; }
+      .message-icon.talking { animation: globe-glow .65s ease-in-out infinite alternate; }
+      .message-icon.talking .globe-surface { animation: globe-turn 1.1s ease-in-out infinite; }
+      .app.is-talking .globe-grid { animation: globe-turn 1.1s ease-in-out infinite; }
+      .app.is-talking .orb-globe { box-shadow: 0 0 34px rgba(74, 204, 239, .58), 0 0 90px rgba(60, 129, 255, .34), inset -16px -10px 24px rgba(1, 10, 28, .58); }
+      @keyframes globe-turn { 0%, 100% { transform: scaleX(1); } 50% { transform: scaleX(.58); } }
+      @keyframes globe-glow { to { border-color: rgba(131, 170, 255, .85); box-shadow: 0 0 16px rgba(111, 151, 255, .7); } }
+      @keyframes orbit { to { rotate: 360deg; } }
+      @keyframes globe-hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+      .message-note { margin-top: 7px; color: #79849b; font-size: 10px; }
+      .composer-wrap { margin-top: auto; }
+      .composer {
+        display: flex;
+        align-items: flex-end;
+        gap: 10px;
+        padding: 10px 10px 10px 16px;
+        border: 1px solid rgba(160, 178, 221, .19);
+        border-radius: 14px;
+        background: rgba(16, 23, 40, .9);
+        box-shadow: 0 15px 50px rgba(0,0,0,.2);
+        transition: border-color .2s;
+      }
+      .composer:focus-within { border-color: rgba(131, 170, 255, .53); }
+      textarea { width: 100%; min-height: 25px; max-height: 130px; resize: none; border: 0; outline: 0; background: transparent; color: #edf2ff; font-size: 13px; line-height: 1.6; }
+      textarea::placeholder { color: #78839a; }
+      .send {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 0;
+        border-radius: 10px;
+        background: linear-gradient(135deg, #7d9fff, #8b78ed);
+        color: #fff;
+        cursor: pointer;
+        transition: opacity .2s, transform .2s;
+      }
+      .send:hover { transform: translateY(-1px); }
+      .send:disabled { opacity: .42; cursor: default; transform: none; }
+      .voice-toggle { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid rgba(136, 217, 243, .2); border-radius: 10px; background: rgba(36, 105, 132, .14); color: #a9edff; cursor: pointer; transition: background .2s, border-color .2s, opacity .2s; }
+      .voice-toggle:hover:not(:disabled) { border-color: rgba(136, 217, 243, .5); background: rgba(36, 105, 132, .28); }
+      .voice-toggle[aria-pressed="false"] { color: #78889a; background: rgba(255,255,255,.025); }
+      .voice-toggle:disabled { opacity: .4; cursor: not-allowed; }
+      .disclaimer { margin: 10px 0 0; color: #68738a; font-size: 10px; text-align: center; }
+      .waveform { display: flex; height: 18px; align-items: center; justify-content: center; gap: 3px; margin: 15px auto 0; }
+      .waveform span { width: 2px; height: 4px; border-radius: 2px; background: #73d9f0; opacity: .7; }
+      .app.is-talking .waveform span { animation: signal-wave .7s ease-in-out infinite alternate; }
+      .app.is-talking .waveform span:nth-child(2n) { animation-delay: .18s; }
+      .app.is-talking .waveform span:nth-child(3n) { animation-delay: .34s; }
+      @keyframes signal-wave { to { height: 16px; opacity: 1; box-shadow: 0 0 8px rgba(115, 217, 240, .7); } }
+      .toast { position: fixed; right: 22px; bottom: 22px; z-index: 4; max-width: min(360px, calc(100vw - 32px)); padding: 12px 15px; border: 1px solid rgba(131,170,255,.3); border-radius: 10px; background: #161f35; color: #d9e3fa; font-size: 12px; box-shadow: 0 12px 35px #0008; }
+      .hidden { display: none !important; }
+      @media (max-width: 720px) {
+        .app { grid-template-columns: 1fr; }
+        .sidebar { display: none; }
+        .topbar { height: 60px; padding: 0 18px; }
+        .mobile-brand { display: flex; align-items: center; gap: 9px; font-size: 12px; font-weight: 700; letter-spacing: .12em; }
+        .mobile-brand .brand-mark { width: 30px; height: 30px; border-radius: 9px; }
+        .workspace-label { display: none; }
+        .topbar-right { gap: 0; }
+        .conversation { padding: 30px 18px 22px; }
+        .welcome { margin-top: auto; }
+        .hero-stage { min-height: 210px; }
+        .hud-card.left { left: 0; }
+        .hud-card.right { right: 0; }
+      }
+      @media (max-width: 460px) {
+        .suggestions { grid-template-columns: 1fr; gap: 8px; }
+        .suggestion { min-height: 48px; }
+        .conversation { padding-top: 22px; }
+        .model-pill { font-size: 10px; }
+        .welcome p { max-width: 290px; margin: 0 auto; }
+        .hero-stage { min-height: 180px; margin-bottom: 10px; }
+        .orb-wrap { transform: scale(.8); }
+        .hud-card { min-width: 92px; padding: 8px; font-size: 7px; }
+        .hud-card strong { font-size: 8px; }
+        .hud-card.left { top: 18px; }
+        .hud-card.right { bottom: 14px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside class="sidebar" aria-label="Conversation sidebar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 2.8 14.2 9l6.1 2.4-6.1 2.2-2.2 6.3-2.2-6.3-6.1-2.2L9.8 9 12 2.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m19 15 .9 2.2 2.1.8-2.1.8L19 21l-.8-2.2-2.2-.8 2.2-.8L19 15Z" fill="currentColor"/></svg>
+          </div>
+          <div><div class="brand-name">FRIDAY</div><div class="brand-caption">PERSONAL INTELLIGENCE</div></div>
+        </div>
+        <button class="new-chat" id="newChat" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          New conversation
+        </button>
+        <div class="section-label">Today</div>
+        <div class="history-item current" aria-current="page">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5.8A2.8 2.8 0 0 1 7.8 3h8.4A2.8 2.8 0 0 1 19 5.8v8.4a2.8 2.8 0 0 1-2.8 2.8H10l-5 4v-15.2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+          New conversation
+        </div>
+        <div class="sidebar-bottom">
+          <div class="status-card offline" id="statusCard">
+            <span class="status-light" aria-hidden="true"></span>
+            <div class="status-copy"><span id="statusTitle">Checking cloud AI…</span><small id="statusDetail">Checking configured model</small></div>
+          </div>
+        </div>
+      </aside>
+
+      <main>
+        <header class="topbar">
+          <div class="mobile-brand">
+            <div class="brand-mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M12 2.8 14.2 9l6.1 2.4-6.1 2.2-2.2 6.3-2.2-6.3-6.1-2.2L9.8 9 12 2.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg></div>
+            FRIDAY
+          </div>
+          <div class="workspace-label">Personal workspace</div>
+          <div class="topbar-right">
+            <label class="model-pill"><span aria-hidden="true">●</span><select id="modelSelect" aria-label="Cloud AI model" disabled><option value="">Checking model…</option></select></label>
+          </div>
+        </header>
+
+        <section class="conversation" aria-label="Friday conversation">
+          <div class="welcome" id="welcome">
+            <div class="hero-stage">
+              <div class="hud-card left"><span class="hud-spark"></span>FRIDAY CORE<strong id="coreStatus">CHECKING CLOUD AI</strong></div>
+              <div class="orb-wrap" aria-hidden="true">
+                <div class="orb-globe">
+                  <svg viewBox="0 0 126 126" fill="none" aria-hidden="true">
+                    <defs><clipPath id="globeClip"><circle cx="63" cy="63" r="61"/></clipPath></defs>
+                    <g class="globe-grid" clip-path="url(#globeClip)" stroke="#baf4ff" stroke-opacity=".55" stroke-width=".8">
+                      <ellipse cx="63" cy="63" rx="59" ry="22"/>
+                      <ellipse cx="63" cy="63" rx="59" ry="43"/>
+                      <ellipse cx="63" cy="63" rx="25" ry="60"/>
+                      <ellipse cx="63" cy="63" rx="47" ry="60"/>
+                      <path d="M2 63h122M9 34h108M9 92h108"/>
+                      <path d="m25 30 14 8-5 12 11 8-8 9 10 5-7 12 11 9m43-71-14 8 5 12-11 8 8 9-10 5 7 12-11 9"/>
+                    </g>
+                  </svg>
+                </div>
+                <span class="orbit-node one"></span><span class="orbit-node two"></span>
+              </div>
+              <div class="hud-card right">INTELLIGENCE<strong>FREE CLOUD MODEL</strong></div>
+            </div>
+            <div class="eyebrow" id="welcomeStatus">FRIDAY SYSTEM / CHECKING</div>
+            <h1>A clearer view of <span>what’s next.</span></h1>
+            <p>Your ideas, questions, and plans—brought into focus.</p>
+            <div class="waveform" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+
+          <div class="messages hidden" id="messages" aria-live="polite"></div>
+          <div class="suggestions" id="suggestions">
+            <button class="suggestion" type="button" data-prompt="Help me plan a focused, productive day.">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M8 3v4m8-4v4M4 10h16m-11 4 2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Help me plan my day
+            </button>
+            <button class="suggestion" type="button" data-prompt="Explain a tricky idea in simple terms.">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 18h5m-4.5 3h4m-2-19a7 7 0 0 0-4 12.7c.8.6 1.3 1.3 1.5 2.3h5c.2-1 .7-1.7 1.5-2.3A7 7 0 0 0 12 2Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Explain something simply
+            </button>
+            <button class="suggestion" type="button" data-prompt="Help me brainstorm some fresh ideas for a project.">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v2m6.36.64-1.42 1.42M21 12h-2m-1.64 6.36-1.42-1.42M12 21v-2m-6.36-1.64 1.42-1.42M3 12h2m1.64-6.36 1.42 1.42M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              Brainstorm fresh ideas
+            </button>
+            <button class="suggestion" type="button" data-prompt="Help me write a clear, friendly email.">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 5h16v14H4zM4 7l8 6 8-6" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+              Draft a thoughtful email
+            </button>
+          </div>
+
+          <div class="composer-wrap">
+            <form class="composer" id="chatForm">
+              <textarea id="prompt" rows="1" aria-label="Message Friday" placeholder="Message Friday…"></textarea>
+              <button class="voice-toggle" id="voiceToggle" type="button" aria-label="Mute voice replies" aria-pressed="true" title="Voice replies on">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <path d="M4 10v4h4l5 4V6l-5 4H4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                  <path class="voice-waves" d="M16 9a5 5 0 0 1 0 6m2.5-8.5a8.5 8.5 0 0 1 0 11" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  <path class="voice-muted hidden" d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <button class="send" id="sendButton" type="submit" aria-label="Send message" disabled>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </form>
+            <p class="disclaimer" id="providerDisclaimer">Kilo Auto Free is limited to 200 requests per hour per IP. Upstream providers may log or use prompts to improve services; do not send private or confidential data. Voice plays in your browser.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div class="toast hidden" id="toast" role="status"></div>
+
+    <script>
+      const form = document.querySelector("#chatForm");
+      const input = document.querySelector("#prompt");
+      const sendButton = document.querySelector("#sendButton");
+      const voiceToggle = document.querySelector("#voiceToggle");
+      const voiceWaves = voiceToggle.querySelector(".voice-waves");
+      const voiceMuted = voiceToggle.querySelector(".voice-muted");
+      const messages = document.querySelector("#messages");
+      const modelSelect = document.querySelector("#modelSelect");
+      const modelPill = modelSelect.closest(".model-pill");
+      const app = document.querySelector(".app");
+      const statusCard = document.querySelector("#statusCard");
+      const statusTitle = document.querySelector("#statusTitle");
+      const statusDetail = document.querySelector("#statusDetail");
+      const coreStatus = document.querySelector("#coreStatus");
+      const providerDisclaimer = document.querySelector("#providerDisclaimer");
+      const welcomeStatus = document.querySelector("#welcomeStatus");
+      const welcome = document.querySelector("#welcome");
+      const suggestions = document.querySelector("#suggestions");
+      const toast = document.querySelector("#toast");
+      const conversation = [];
+      const speechSupported = "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
+      let voiceEnabled = speechSupported;
+      let toastTimer;
+      let speakingTimer;
+      let activeSpeechIcon = null;
+      let activeRequest = 0;
+      let isThinking = false;
+
+      function showToast(text) {
+        toast.textContent = text;
+        toast.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
+      }
+
+      function addMessage(text, role) {
+        const row = document.createElement("div");
+        row.className = `message ${role}`;
+        let icon = null;
+        if (role === "assistant") {
+          icon = document.createElement("div");
+          icon.className = "message-icon";
+          icon.setAttribute("aria-hidden", "true");
+          icon.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><g class="globe-surface"><circle cx="12" cy="12" r="9" fill="#809eff"/><path d="M3.3 9h17.4M3.3 15h17.4M12 3c2.1 2.4 3.2 5.4 3.2 9s-1.1 6.6-3.2 9c-2.1-2.4-3.2-5.4-3.2-9S9.9 5.4 12 3Z" stroke="#e1eaff" stroke-opacity=".8" stroke-width=".8"/><circle cx="12" cy="12" r="9" stroke="#c1d2ff" stroke-width=".8"/></g></svg>';
+          row.append(icon);
+        }
+        const bubble = document.createElement("div");
+        bubble.className = "message-content";
+        bubble.textContent = text;
+        row.append(bubble);
+        messages.append(row);
+        messages.scrollTop = messages.scrollHeight;
+        return { icon, bubble };
+      }
+
+      function setConnectionState(connected, title, detail) {
+        statusCard.classList.toggle("offline", !connected);
+        modelPill.classList.toggle("connected", connected);
+        modelPill.classList.toggle("disconnected", !connected);
+        statusTitle.textContent = title;
+        statusDetail.textContent = detail;
+        coreStatus.textContent = connected ? "CLOUD MODEL ONLINE" : "CLOUD AI DISCONNECTED";
+        welcomeStatus.textContent = connected ? "FRIDAY SYSTEM / READY" : "FRIDAY SYSTEM / OFFLINE";
+      }
+
+      function updateVoiceControl() {
+        voiceToggle.disabled = !speechSupported;
+        voiceToggle.setAttribute("aria-pressed", String(voiceEnabled));
+        voiceToggle.setAttribute(
+          "aria-label",
+          speechSupported ? (voiceEnabled ? "Mute voice replies" : "Enable voice replies") : "Voice replies are not supported"
+        );
+        voiceToggle.title = speechSupported
+          ? (voiceEnabled ? "Voice replies on" : "Voice replies off")
+          : "Voice replies are not supported in this browser";
+        voiceWaves.classList.toggle("hidden", !voiceEnabled);
+        voiceMuted.classList.toggle("hidden", voiceEnabled);
+      }
+
+      function stopSpeaking(cancelSpeech) {
+        window.clearTimeout(speakingTimer);
+        if (cancelSpeech && speechSupported) window.speechSynthesis.cancel();
+        if (activeSpeechIcon) activeSpeechIcon.classList.remove("talking");
+        activeSpeechIcon = null;
+        app.classList.remove("is-talking");
+      }
+
+      function speakReply(text, icon) {
+        stopSpeaking(true);
+        activeSpeechIcon = icon;
+        icon.classList.add("talking");
+        app.classList.add("is-talking");
+        if (!voiceEnabled) {
+          speakingTimer = window.setTimeout(() => stopSpeaking(false), 2200);
+          return;
+        }
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        const voices = window.speechSynthesis.getVoices();
+        const englishVoices = voices.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
+        const preferredVoice = englishVoices.find((voice) => /female|woman|aria|jenny|zira|samantha|ava|serena|eva|tessa/i.test(voice.name))
+          || englishVoices.find((voice) => voice.default)
+          || englishVoices[0]
+          || voices[0];
+        if (preferredVoice) utterance.voice = preferredVoice;
+        utterance.rate = 1;
+        utterance.pitch = 1;
+        utterance.onend = () => stopSpeaking(false);
+        utterance.onerror = (event) => {
+          stopSpeaking(false);
+          if (voiceEnabled && event.error !== "canceled" && event.error !== "interrupted") {
+            showToast("Friday's voice couldn't play. Check your device's speech settings.");
+          }
+        };
+        try {
+          window.speechSynthesis.speak(utterance);
+          speakingTimer = window.setTimeout(() => {
+            if (window.speechSynthesis.speaking) {
+              stopSpeaking(true);
+              showToast("Friday's voice took too long to finish. Try a shorter reply.");
+            }
+          }, Math.min(180_000, Math.max(15_000, text.length * 180)));
+        } catch {
+          stopSpeaking(false);
+          showToast("This browser couldn't play Friday's voice.");
+        }
+      }
+
+      async function callApi(url, options) {
+        if (window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+          throw new Error("Open Friday at http://localhost:3000. Run `npm start` in the project folder first.");
+        }
+        let response;
+        try {
+          response = await fetch(url, options);
+        } catch {
+          throw new Error("Friday's local server is unavailable. Run `npm start` and open http://localhost:3000.");
+        }
+        let result;
+        try {
+          result = await response.json();
+        } catch {
+          throw new Error("Friday's local server returned an invalid response. Restart it with `npm start`.");
+        }
+        return { response, result };
+      }
+
+      async function loadModels() {
+        try {
+          const { response, result } = await callApi("/api/models");
+          if (!response.ok) throw new Error(result.error || "Couldn't connect to cloud AI.");
+          if (!Array.isArray(result.models) || result.models.length === 0) {
+            modelSelect.replaceChildren(new Option("No model configured", ""));
+            setConnectionState(false, "Cloud model missing", "Check the .env configuration");
+            showToast("Set AI_MODEL in .env to a model available to the selected provider.");
+            return;
+          }
+          modelSelect.replaceChildren(...result.models.map((model) => new Option(model.name, model.name)));
+          modelSelect.disabled = false;
+          const providerName = result.provider === "kilo" ? "Kilo Auto Free" : "OpenAI";
+          providerDisclaimer.textContent = result.provider === "kilo"
+            ? "Kilo Auto Free is limited to 200 requests per hour per IP. Upstream providers may log or use prompts to improve services; do not send private or confidential data. Voice plays in your browser."
+            : "Replies use your configured OpenAI model. API usage may be billed separately from ChatGPT; voice plays in your browser.";
+          setConnectionState(true, "Friday is ready", `${providerName} · connected`);
+        } catch (error) {
+          const serverUnavailable = error.message.includes("local server") || error.message.includes("npm start");
+          modelSelect.replaceChildren(new Option(serverUnavailable ? "Friday server unavailable" : "Cloud model unavailable", ""));
+          setConnectionState(
+            false,
+            serverUnavailable ? "Friday server unavailable" : "Cloud AI unavailable",
+            serverUnavailable ? "Run npm start to connect" : "Check provider setup or network"
+          );
+          showToast(error.message);
+        }
+      }
+
+      async function sendMessage(event) {
+        event.preventDefault();
+        const text = input.value.trim();
+        if (!text || isThinking) return;
+        if (!modelSelect.value) {
+          showToast("Check the cloud AI provider configuration and restart Friday.");
+          return;
+        }
+        welcome.classList.add("hidden");
+        suggestions.classList.add("hidden");
+        messages.classList.remove("hidden");
+        stopSpeaking(true);
+        addMessage(text, "user");
+        conversation.push({ role: "user", content: text });
+        input.value = "";
+        input.style.height = "auto";
+        sendButton.disabled = true;
+        isThinking = true;
+        const requestId = ++activeRequest;
+        const pending = addMessage("Friday is thinking…", "assistant");
+        pending.bubble.classList.add("thinking");
+        pending.icon.classList.add("talking");
+        activeSpeechIcon = pending.icon;
+        app.classList.add("is-talking");
+
+        try {
+          const { response, result } = await callApi("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: modelSelect.value,
+              messages: conversation.slice(-20)
+            })
+          });
+          if (!response.ok) throw new Error(result.error || "Friday couldn't complete that request.");
+          if (requestId !== activeRequest) return;
+          if (typeof result.message !== "string" || !result.message.trim()) {
+            throw new Error("The cloud AI provider returned an empty response. Try again.");
+          }
+          pending.bubble.textContent = result.message;
+          pending.bubble.classList.remove("thinking");
+          conversation.push({ role: "assistant", content: result.message });
+          speakReply(result.message, pending.icon);
+        } catch (error) {
+          if (requestId !== activeRequest) return;
+          pending.bubble.textContent = error.message;
+          pending.bubble.classList.remove("thinking");
+          pending.bubble.classList.add("error");
+          stopSpeaking(true);
+        } finally {
+          if (requestId === activeRequest) {
+            isThinking = false;
+            sendButton.disabled = !input.value.trim();
+          }
+        }
+      }
+
+      form.addEventListener("submit", sendMessage);
+
+      voiceToggle.addEventListener("click", () => {
+        if (!speechSupported) return;
+        voiceEnabled = !voiceEnabled;
+        updateVoiceControl();
+        if (!voiceEnabled) stopSpeaking(true);
+      });
+
+      input.addEventListener("input", () => {
+        sendButton.disabled = isThinking || !input.value.trim();
+        input.style.height = "auto";
+        input.style.height = `${Math.min(input.scrollHeight, 130)}px`;
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          if (input.value.trim()) form.requestSubmit();
+        }
+      });
+
+      document.querySelectorAll(".suggestion").forEach((button) => {
+        button.addEventListener("click", () => {
+          input.value = button.dataset.prompt;
+          sendButton.disabled = false;
+          form.requestSubmit();
+        });
+      });
+
+      document.querySelector("#newChat").addEventListener("click", () => {
+        activeRequest++;
+        isThinking = false;
+        stopSpeaking(true);
+        messages.replaceChildren();
+        conversation.length = 0;
+        messages.classList.add("hidden");
+        welcome.classList.remove("hidden");
+        suggestions.classList.remove("hidden");
+        input.value = "";
+        input.style.height = "auto";
+        sendButton.disabled = true;
+        input.focus();
+      });
+
+      updateVoiceControl();
+      loadModels();
+    </script>
+  </body>
+</html>
